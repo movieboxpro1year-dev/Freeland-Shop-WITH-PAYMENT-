@@ -1,0 +1,37 @@
+# Caddyfile — Freeland Shop one-domain deploy
+# Replace yourdomain.com with your actual domain
+# Caddy handles TLS automatically via Let's Encrypt
+
+yourdomain.com {
+    # API backend
+    handle /api/* {
+        reverse_proxy localhost:8000
+    }
+
+    # Webhook (also under /api, already covered above)
+
+    # Admin SPA (built Vite output)
+    handle /admin/* {
+        root * /var/www/freeland/admin
+        try_files {path} /admin/index.html
+        file_server
+    }
+
+    # Redirect /admin → /admin/
+    handle /admin {
+        redir /admin/ 301
+    }
+
+    # Storefront (everything else)
+    handle {
+        root * /var/www/freeland/store
+        try_files {path} /index.html
+        file_server
+    }
+
+    # Logging
+    log {
+        output file /var/log/caddy/freeland.log
+        format json
+    }
+}

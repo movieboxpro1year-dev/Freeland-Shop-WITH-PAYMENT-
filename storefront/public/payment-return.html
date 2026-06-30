@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Confirmation de paiement — Freeland Shop</title>
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --purple: #7c5cff; --cyan: #22d3ee; --gold: #ffce5c;
+      --bg: #0a0a12; --bg2: #0f0f1a; --surface: #1a1a2e;
+      --border: rgba(255,255,255,0.08); --text: #e8e8f0; --muted: #8888aa;
+      --red: #ff4e6a; --green: #22c55e;
+      --font-head: 'Sora', sans-serif; --font-body: 'Inter', sans-serif;
+    }
+    body { background: var(--bg); color: var(--text); font-family: var(--font-body); min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 40px; max-width: 480px; width: 100%; text-align: center; }
+    .icon { font-size: 56px; margin-bottom: 16px; }
+    h1 { font-family: var(--font-head); font-size: 24px; font-weight: 800; margin-bottom: 10px; }
+    p { color: var(--muted); font-size: 14px; line-height: 1.7; margin-bottom: 8px; }
+    .delivery-box { background: rgba(34,197,94,0.08); border: 1px solid rgba(34,197,94,0.2); border-radius: 10px; padding: 16px; margin: 20px 0; text-align: left; }
+    .delivery-box h3 { font-family: var(--font-head); font-size: 15px; color: var(--green); margin-bottom: 8px; }
+    .delivery-link { display: inline-block; background: var(--green); color: #fff; font-weight: 700; padding: 12px 24px; border-radius: 8px; margin-top: 12px; text-decoration: none; font-size: 14px; }
+    .btn { display: inline-block; background: var(--purple); color: #fff; font-weight: 600; padding: 12px 24px; border-radius: 8px; margin-top: 16px; text-decoration: none; font-size: 14px; transition: opacity 0.2s; }
+    .btn:hover { opacity: 0.85; }
+    .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text); }
+    .status-dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+    .dot-pending { background: var(--gold); animation: pulse 1.5s ease-in-out infinite; }
+    .dot-ok { background: var(--green); }
+    .dot-fail { background: var(--red); }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+    .rejection { color: var(--red); font-size: 13px; background: rgba(255,78,106,0.08); border: 1px solid rgba(255,78,106,0.2); border-radius: 8px; padding: 10px 14px; margin-top: 10px; }
+    .brand { font-family: var(--font-head); font-size: 20px; font-weight: 800; background: linear-gradient(135deg, #7c5cff, #22d3ee); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; margin-bottom: 24px; display: block; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <a href="/" class="brand">Freeland Shop</a>
+  <div class="card" id="card">
+    <div class="icon">⏳</div>
+    <h1>Vérification du paiement…</h1>
+    <p><span class="status-dot dot-pending"></span>Confirmation en cours, veuillez patienter.</p>
+    <p style="margin-top:8px;font-size:12px;">Ne fermez pas cette page.</p>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    let orderId = params.get("order") || sessionStorage.getItem("freeland_order_id");
+    let attempts = 0;
+    const MAX_ATTEMPTS = 20;
+
+    function renderSuccess(data) {
+      const card = document.getElementById("card");
+      card.innerHTML = `
+        <div class="icon">✅</div>
+        <h1>Paiement confirmé !</h1>
+        <p>Merci pour votre commande. Votre accès a été livré.</p>
+        ${data.download_link ? `
+          <div class="delivery-box">
+            <h3>🎁 Votre livraison</h3>
+            <p style="color:var(--text);font-size:13px;">Cliquez ci-dessous pour accéder à votre produit :</p>
+            <a href="${data.download_link}" class="delivery-link" target="_blank">Accéder à mon produit →</a>
+          </div>
+        ` : `<div class="delivery-box"><h3>📧 Livraison en cours</h3><p style="color:var(--text);font-size:13px;">Vous recevrez votre accès par email dans quelques instants.</p></div>`}
+        <a href="/" class="btn btn-outline">← Retour à la boutique</a>
+      `;
+    }
+
+    function renderFailed(data) {
+      const card = document.getElementById("card");
+      card.innerHTML = `
+        <div class="icon">❌</div>
+        <h1>Paiement non complété</h1>
+        <p>Votre paiement n'a pas pu être traité.</p>
+        ${data.rejection_reason ? `<div class="rejection">${data.rejection_reason}</div>` : ""}
+        <br>
+        <a href="/#checkout" class="btn">Réessayer →</a>
+        <a href="/" class="btn btn-outline" style="margin-left:8px;">Retour à l'accueil</a>
+      `;
+    }
+
+    async function poll() {
+      if (!orderId) {
+        document.getElementById("card").innerHTML = `
+          <div class="icon">⚠️</div>
+          <h1>Commande introuvable</h1>
+          <p>Identifiant de commande manquant.</p>
+          <a href="/" class="btn">Retour à l'accueil</a>
+        `;
+        return;
+      }
+
+      attempts++;
+      try {
+        const res = await fetch(`/api/checkout/status/${orderId}`);
+        const data = await res.json();
+
+        if (data.completed === 1 || data.status === "delivered" || data.status === "paid") {
+          sessionStorage.removeItem("freeland_order_id");
+          renderSuccess(data);
+          return;
+        }
+        if (data.status === "failed") {
+          renderFailed(data);
+          return;
+        }
+      } catch (e) {
+        console.warn("Poll error:", e);
+      }
+
+      if (attempts >= MAX_ATTEMPTS) {
+        document.getElementById("card").innerHTML = `
+          <div class="icon">⏱️</div>
+          <h1>Délai dépassé</h1>
+          <p>Nous n'avons pas encore reçu la confirmation. Si vous avez payé, votre accès sera livré sous peu.</p>
+          <a href="/#checkout" class="btn">Réessayer</a>
+          <a href="/" class="btn btn-outline" style="margin-left:8px;">Accueil</a>
+        `;
+        return;
+      }
+      setTimeout(poll, 3000);
+    }
+
+    poll();
+  </script>
+</body>
+</html>
